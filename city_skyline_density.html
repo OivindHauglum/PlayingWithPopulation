@@ -1,0 +1,154 @@
+
+<style>
+  .ctrl { display: flex; align-items: center; gap: 12px; margin-bottom: 1rem; flex-wrap: wrap; }
+  .btn { padding: 6px 14px; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); background: var(--color-background-primary); color: var(--color-text-primary); cursor: pointer; font-size: 13px; transition: background 0.15s; }
+  .btn:hover { background: var(--color-background-secondary); }
+  .btn.active { background: var(--color-background-info); color: var(--color-text-info); border-color: var(--color-border-info); }
+  .city-label { font-size: 11px; color: var(--color-text-secondary); text-align: center; margin-top: 4px; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--color-text-secondary); margin-bottom: 1rem; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+</style>
+
+<h2 class="sr-only">Interactive city skyline density visualizer comparing building height profiles across major cities</h2>
+
+<div class="ctrl">
+  <span style="font-size: 13px; color: var(--color-text-secondary);">Select cities:</span>
+  <button class="btn active" onclick="toggleCity('nyc', this)">New York</button>
+  <button class="btn" onclick="toggleCity('la', this)">Los Angeles</button>
+  <button class="btn" onclick="toggleCity('tokyo', this)">Tokyo</button>
+  <button class="btn" onclick="toggleCity('kl', this)">Kuala Lumpur</button>
+  <button class="btn" onclick="toggleCity('chicago', this)">Chicago</button>
+  <button class="btn" onclick="toggleCity('dubai', this)">Dubai</button>
+</div>
+
+<div id="legend" class="legend"></div>
+
+<div style="position: relative; width: 100%; height: 380px;">
+  <canvas id="skyChart" role="img" aria-label="Bar chart showing building height distribution from city center outward for selected cities"></canvas>
+</div>
+
+<div style="margin-top: 1rem; padding: 0.75rem 1rem; background: var(--color-background-secondary); border-radius: var(--border-radius-md); font-size: 13px; color: var(--color-text-secondary); line-height: 1.6;">
+  X-axis = distance from city centre (km) &nbsp;·&nbsp; Y-axis = average building height (m) in that zone &nbsp;·&nbsp; Each bar represents a 1 km band
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const CITIES = {
+  nyc: {
+    name: 'New York',
+    color: '#378ADD',
+    border: '#185FA5',
+    profile: [420, 480, 510, 440, 380, 300, 200, 140, 90, 60, 45, 35, 28, 22, 18, 15, 12, 10, 9, 8]
+  },
+  la: {
+    name: 'Los Angeles',
+    color: '#E24B4A',
+    border: '#A32D2D',
+    profile: [90, 110, 130, 140, 145, 140, 130, 115, 100, 85, 70, 58, 48, 40, 34, 28, 22, 18, 14, 11]
+  },
+  tokyo: {
+    name: 'Tokyo',
+    color: '#1D9E75',
+    border: '#0F6E56',
+    profile: [240, 280, 310, 330, 320, 300, 270, 240, 200, 170, 145, 120, 100, 82, 66, 52, 40, 30, 22, 16]
+  },
+  kl: {
+    name: 'Kuala Lumpur',
+    color: '#BA7517',
+    border: '#854F0B',
+    profile: [450, 420, 300, 200, 130, 90, 65, 50, 40, 32, 25, 20, 16, 13, 11, 9, 8, 7, 6, 5]
+  },
+  chicago: {
+    name: 'Chicago',
+    color: '#7F77DD',
+    border: '#534AB7',
+    profile: [380, 430, 400, 340, 260, 190, 140, 100, 75, 55, 42, 33, 26, 21, 17, 14, 12, 10, 9, 8]
+  },
+  dubai: {
+    name: 'Dubai',
+    color: '#D4537E',
+    border: '#993556',
+    profile: [310, 480, 520, 460, 380, 290, 220, 160, 110, 75, 55, 40, 30, 22, 16, 13, 10, 8, 7, 6]
+  }
+};
+
+const LABELS = Array.from({length: 20}, (_, i) => `${i + 1} km`);
+let active = new Set(['nyc']);
+let chart = null;
+
+function toggleCity(key, btn) {
+  if (active.has(key) && active.size === 1) return;
+  if (active.has(key)) {
+    active.delete(key);
+    btn.classList.remove('active');
+  } else {
+    active.add(key);
+    btn.classList.add('active');
+  }
+  render();
+}
+
+function render() {
+  const datasets = [...active].map(key => {
+    const c = CITIES[key];
+    return {
+      label: c.name,
+      data: c.profile,
+      backgroundColor: c.color + 'CC',
+      borderColor: c.border,
+      borderWidth: 1,
+      borderRadius: 2,
+      categoryPercentage: 0.85,
+      barPercentage: active.size === 1 ? 0.9 : 0.75
+    };
+  });
+
+  const legendEl = document.getElementById('legend');
+  legendEl.innerHTML = [...active].map(key => {
+    const c = CITIES[key];
+    return `<span class="legend-item"><span class="legend-dot" style="background:${c.color}"></span>${c.name}</span>`;
+  }).join('');
+
+  if (chart) {
+    chart.data.datasets = datasets;
+    chart.update();
+    return;
+  }
+
+  chart = new Chart(document.getElementById('skyChart'), {
+    type: 'bar',
+    data: { labels: LABELS, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => `${ctx.dataset.label}: ${Math.round(ctx.parsed.y)} m avg`
+          }
+        }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'Distance from city centre', font: { size: 12 }, color: '#888' },
+          ticks: { autoSkip: false, maxRotation: 45, font: { size: 11 } },
+          grid: { color: 'rgba(128,128,128,0.08)' }
+        },
+        y: {
+          title: { display: true, text: 'Avg building height (m)', font: { size: 12 }, color: '#888' },
+          beginAtZero: true,
+          grid: { color: 'rgba(128,128,128,0.08)' },
+          ticks: {
+            callback: v => `${v} m`,
+            font: { size: 11 }
+          }
+        }
+      }
+    }
+  });
+}
+
+render();
+</script>
